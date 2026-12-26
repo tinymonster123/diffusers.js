@@ -78,7 +78,7 @@ export class DreamLiteUNetModel extends ComponentBase<DreamLiteUNetConfig, Compo
 
   static async from_pretrained(pretrained_model_name_or_path: string, options: FromPretrainedOptions = {}): Promise<DreamLiteUNetModel> {
     const { config, source } = await readComponentFiles<DreamLiteUNetConfig>(
-      "DreamLiteUNetModel", pretrained_model_name_or_path, "unet", options, "DreamLiteMobilePipeline");
+      "DreamLiteUNetModel", pretrained_model_name_or_path, "unet", options);
     return new DreamLiteUNetModel(config, source);
   }
 }

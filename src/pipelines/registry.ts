@@ -5,7 +5,7 @@ import { QwenImage21Pipeline } from "./qwenimage21/qwen-image21-pipeline.ts";
 import { Flux2KleinPipeline } from "./flux2/flux2-klein-pipeline.ts";
 import { WanPipeline } from "./wan/wan-pipeline.ts";
 import { AceStepPipeline } from "./ace_step/ace-step-pipeline.ts";
-import { DreamLiteMobilePipeline } from "./dreamlite/dreamlite-mobile-pipeline.ts";
+import { DreamLiteMobilePipeline, DreamLitePipeline } from "./dreamlite/dreamlite-mobile-pipeline.ts";
 import { Ideogram46Pipeline } from "./ideogram4_6/pipeline_ideogram4_6.ts";
 
 import { Flux2KleinModularPipeline } from "../modular_pipelines/flux2/modular_pipeline.ts";
@@ -23,6 +23,7 @@ export const PIPELINES = {
   WanPipeline,
   AceStepPipeline,
   DreamLiteMobilePipeline,
+  DreamLitePipeline,
   Ideogram46Pipeline,
 } satisfies Record<StandardPipeline, unknown>;
 
