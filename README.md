@@ -126,6 +126,13 @@ across stages. Use the one-based `denoise` events for completed steps.
 GPU peaks are cumulative high-water marks for allocations tracked by the runtime.
 Where supported, `longTasks` lists main-thread long tasks starting during the run.
 
+Use **Profile denoising** on a device with `timestamp-query` for a separate
+diagnostic run. After one warmup, it times the GPU dispatches in a single
+Bonsai step and lists each kernel's share of their sum. The JSON includes
+each dispatch grid and duration. Short kernels can round to zero. The profiler
+temporarily splits compute passes on the benchmark page, so keep other WebGPU
+workloads off the page and use **Run benchmark** for end-to-end comparisons.
+
 ### Adding a pipeline
 
 1. Define the model configuration, weight shapes and graph together, as in the

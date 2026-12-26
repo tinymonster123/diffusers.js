@@ -19,16 +19,20 @@
   </select>
 </label>
 <button id="run" disabled>Run benchmark</button>
+<button id="profile" disabled>Profile denoising</button>
 <p id="status" role="status">Loading bundle…</p>
 <pre id="summary"></pre>
 <details>
-  <summary>Raw timings and memory samples (JSON)</summary>
+  <summary>Raw results (JSON)</summary>
   <pre id="data"></pre>
 </details>
 
 <script type="module">
   import { Flux2KleinPipeline, Generator } from "./diffusers.js";
 
+  import { profileStep, summarize } from "./profile.js";
+
+  const profile = document.getElementById("profile");
   const model = "prism-ml/bonsai-image-ternary-4B-mlx-2bit";
   const seed = 0;
   const options = {
@@ -135,7 +139,7 @@
   }
 
   run.onclick = async () => {
-    run.disabled = placement.disabled = true;
+    run.disabled = profile.disabled = placement.disabled = true;
     summary.textContent = data.textContent = "";
     try {
       const result = await benchmark(placement.value);
@@ -153,10 +157,46 @@
     } catch (error) {
       status.textContent = error?.message ?? String(error);
     } finally {
-      run.disabled = placement.disabled = false;
+      run.disabled = profile.disabled = placement.disabled = false;
+    }
+  };
+  profile.onclick = async () => {
+    run.disabled = profile.disabled = placement.disabled = true;
+    summary.textContent = data.textContent = "";
+    try {
+      const { ok, reason } = await Flux2KleinPipeline.checkAvailability(model);
+      if (!ok) throw new Error(reason);
+      status.textContent = "Loading weights…";
+      const mode = placement.value;
+      const pipe = await Flux2KleinPipeline.from_pretrained(model, {
+        device_map: mode === "webgpu" ? "webgpu" : "cpu",
+      });
+      try {
+        if (mode === "offload") pipe.enable_model_cpu_offload();
+        const settings = { ...options, num_inference_steps: 1, output_type: "latent" };
+        const call = () => ({ ...settings, generator: new Generator().manual_seed(seed) });
+        status.textContent = "Warming up…";
+        await pipe(call());
+        status.textContent = "Measuring GPU dispatches…";
+        const commands = await profileStep(pipe, call());
+        const { totalMs, kernels } = summarize(commands);
+        summary.textContent = [
+          `GPU dispatches: ${commands.length} · ${totalMs.toFixed(2)} ms total`,
+          ...kernels.map(({ kernel, calls, ms, percent }) =>
+            `${percent.toFixed(1).padStart(5)}%  ${ms.toFixed(2).padStart(9)} ms  ×${calls}  ${kernel}`),
+        ].join("\n");
+        data.textContent = JSON.stringify({ model, mode, seed, settings, totalMs, kernels, commands }, null, 2);
+        status.textContent = "One denoising step · split passes affect timings";
+      } finally {
+        await pipe.dispose();
+      }
+    } catch (error) {
+      status.textContent = error?.message ?? String(error);
+    } finally {
+      run.disabled = profile.disabled = placement.disabled = false;
     }
   };
   status.textContent = "Ready";
-  run.disabled = false;
+  run.disabled = profile.disabled = false;
 </script>
 </html>
