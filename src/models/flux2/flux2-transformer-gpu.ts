@@ -423,7 +423,7 @@ export class Flux2Transformer2DModelGpu {
   static async fromMlxSafeTensors({ rt, config: rawConfig, ...options }: FromMlxSafeTensorsOptions): Promise<Flux2Transformer2DModelGpu> {
     const context = await createContext({ device: rt.context.device });
     return loadComponent(context, options, () => this.planWeights(rt, rawConfig, options.safeTensors, context),
-      ({ needsGemm }) => denoiserOps(needsGemm),
+      ({ needsGemm, config }) => denoiserOps(needsGemm, config.policy),
       ({ w, config }, ops) => new Flux2Transformer2DModelGpu({ rt, context, ops, config, w: w as unknown as Flux2TransformerWeights }));
   }
 

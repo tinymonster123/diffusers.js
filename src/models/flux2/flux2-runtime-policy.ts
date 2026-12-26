@@ -18,6 +18,8 @@ export function flux2TransformerPolicy(rt: ComputeOptions, { bits, groupSize, qu
   const assumeTernaryBias = bits === 2 && quantSolver === "ternary";
   return {
     bits, groupSize, actDtype, useBinaryLutMatmul, useSubgroupMatrix, assumeTernaryBias,
+    useTiledTernary: f16 && assumeTernaryBias && groupSize === 128 && !useSubgroupMatrix
+      && rt.device.adapterInfo?.vendor === "apple" && rt.device.adapterInfo.architecture === "metal-3",
     scaleBiasLayout: useSubgroupMatrix && f16 ? "group-out" : "out-group",
     // Ternary weights must stay packed. The dense conversion assumes an affine bias.
     useDenseF16Fallback: f16 && !useBinaryLutMatmul && !useSubgroupMatrix && !assumeTernaryBias,

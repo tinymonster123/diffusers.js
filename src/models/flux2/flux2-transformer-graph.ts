@@ -1,6 +1,7 @@
 import { compileGraph, type KernelContext, type KernelGpuTensor, type KernelGraphBuilder, type KernelSymbolicTensor } from "@huggingface/kernels";
 import { loadKernels, pinnedKernel, type KernelGroup } from "../../kernels/pinned-kernel.ts";
 import { attentionScale } from "../attention.ts";
+import { ternaryMatMul } from "./kernels/ternary.ts";
 import { denseF16PackedTiles } from "./kernels/com.xenova/dense-f16-packed-tiles.ts";
 import type { Flux2TransformerPolicy } from "./flux2-runtime-policy.ts";
 
@@ -13,9 +14,9 @@ const layers = {
   concat: "ai.onnx.Concat", matmul: "com.xenova.GgufLinear",
 } satisfies KernelGroup;
 
-export async function denoiserOps(needsGemm: boolean) {
+export async function denoiserOps(needsGemm: boolean, policy: Flux2TransformerPolicy) {
   const [ops, gemm] = await Promise.all([loadKernels(layers), needsGemm ? pinnedKernel("ai.onnx.Gemm") : undefined]);
-  return { ...ops, gemm };
+  return { ...ops, gemm, ternary: policy.useTiledTernary ? await ternaryMatMul() : undefined };
 }
 export type FluxDenoiserOps = Awaited<ReturnType<typeof denoiserOps>>;
 
@@ -136,6 +137,11 @@ export function emitFlux2TransformerStep(g: KernelGraphBuilder, model: Flux2Tran
       }, { outputs: { outT: out }, args: { kind, M, inFeatures, outFeatures, ...tiles } }).outT;
     }
     const scaleOnly = Boolean(lin.binaryScaleOnly);
+    if (ops.ternary && !scaleOnly && M % 16 === 0 && inFeatures % 128 === 0 && outFeatures % 64 === 0) {
+      return g.op(ops.ternary, { aT: a, bitsT: lin.bitsT, scalesT: lin.scalesT }, {
+        args: { M, inFeatures, outFeatures, aRowOffset }, outputs: { outT: out },
+      }).outT;
+    }
     return g.op(ops.linear, { aT: a, bitsT: lin.bitsT, scalesT: lin.scalesT }, {
       args: {
         M, inFeatures, outFeatures, aRowOffset, bits, groupSize,
