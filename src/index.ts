@@ -66,6 +66,8 @@ export {
 } from "./pipelines/ace_step/ace-step-pipeline.ts";
 export { DreamLiteUNetModel } from "./models/dreamlite/dreamlite-components.ts";
 export {
+  DreamLitePipeline,
+  type DreamLitePipelineCallOptions,
   DreamLiteMobilePipeline,
   type DreamLiteMobilePipelineCallOptions,
   type DreamLitePipelineOutput,

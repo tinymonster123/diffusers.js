@@ -379,6 +379,7 @@ export interface SupportedPipelineOf {
   "kandinskylab/Kandinsky-ImageSR-2.0-Diffusers": "KandinskyImageSRModularPipeline";
   "kandinskylab/Kandinsky-ImageSR-2.0-GGUF": "KandinskyImageSRModularPipeline";
   "ACE-Music/acestep-v15-xl-turbo-diffusers": "AceStepPipeline";
+  "carlofkl/DreamLite-base": "DreamLitePipeline";
   "carlofkl/DreamLite-mobile": "DreamLiteMobilePipeline";
   "ideogram-ai/Ideogram-4.6-dev-nf4": "Ideogram46Pipeline";
 }
@@ -1126,6 +1127,36 @@ export declare class DreamLiteMobilePipeline {
   }): Promise<DreamLiteMobilePipeline>;
 }
 
+/** Text-to-image with classifier-free guidance. */
+export interface DreamLitePipelineCallOptions extends Omit<DreamLiteMobilePipelineCallOptions,
+  "guidance_scale" | "image_guidance_scale" | "num_inference_steps" | "callback_on_step_end">, DenoisingOptions<DreamLitePipeline> {
+  /** Default 30. */
+  num_inference_steps?: number;
+  /** Default 3.5. A scale of 1 runs only the positive prompt. */
+  guidance_scale?: number;
+  /** The unconditional branch's prompt. Defaults to an empty string. */
+  negative_prompt?: string;
+}
+
+export interface DreamLitePipeline extends PipelineOffload<"text_encoder" | "unet" | "vae"> {
+  (options: DreamLitePipelineCallOptions & { output_type: "latent" }): Promise<DreamLitePipelineOutput<Float32Array>>;
+  (options: DreamLitePipelineCallOptions & { output_type?: "pil" }): Promise<DreamLitePipelineOutput>;
+  (options: DreamLitePipelineCallOptions): Promise<DreamLitePipelineOutput<RawImage[] | Float32Array>>;
+}
+
+/** DreamLite-base text-to-image. Image editing is not supported. */
+export declare class DreamLitePipeline {
+  private constructor();
+  readonly unet: DreamLiteUNetModel;
+  readonly text_encoder: Qwen3VLForConditionalGeneration;
+  readonly tokenizer: object;
+  vae: AutoencoderTiny;
+  scheduler: FlowMatchEulerDiscreteScheduler;
+  readonly vae_scale_factor: number;
+  static checkAvailability: typeof DreamLiteMobilePipeline.checkAvailability;
+  static from_pretrained(pretrained_model_name_or_path: string, options?: NonNullable<Parameters<typeof DreamLiteMobilePipeline.from_pretrained>[1]>): Promise<DreamLitePipeline>;
+}
+
 // ── Ideogram 4.6 ──────────────────────────────────────────────────────────────
 
 /** `Ideogram46Transformer2DModel`: the denoiser, from the bitsandbytes NF4 checkpoint. */
@@ -1438,6 +1469,7 @@ interface PipelineConstructors {
   Flux2KleinPipeline: typeof Flux2KleinPipeline;
   WanPipeline: typeof WanPipeline;
   AceStepPipeline: typeof AceStepPipeline;
+  DreamLitePipeline: typeof DreamLitePipeline;
   DreamLiteMobilePipeline: typeof DreamLiteMobilePipeline;
   Ideogram46Pipeline: typeof Ideogram46Pipeline;
 }
