@@ -68,6 +68,8 @@
   async function measure(mode, start) {
     const events = [];
     const callsMs = [];
+    const outputs = [];
+    const reads = new Map();
     let lastUpdate = -Infinity;
     let loading = true;
     const elapsed = () => performance.now() - start;
@@ -76,11 +78,21 @@
       progress_callback(event) {
         // Uploads can also occur during a call. Keep these events on the same clock.
         const atMs = elapsed();
-        if (event.phase !== "download") {
-          events.push({ atMs, ...event });
-        } else if (loading && event.loaded !== undefined && atMs - lastUpdate >= 250) {
-          status.textContent = `Loading ${event.component} · ${Math.round(event.loaded / 2 ** 20)} MiB`;
-          lastUpdate = atMs;
+        const { phase, component, loaded } = event;
+        if (phase === "open") reads.set(component, { cachedBytes: 0, otherBytes: 0 });
+        const bytes = reads.get(component);
+        if (phase !== "download") {
+          events.push({ atMs, ...event, ...(phase === "loaded" ? bytes : {}) });
+        } else if (loaded !== undefined) {
+          if (bytes) {
+            const delta = loaded - bytes.cachedBytes - bytes.otherBytes;
+            if (event.fromCache) bytes.cachedBytes += delta;
+            else bytes.otherBytes += delta;
+          }
+          if (loading && atMs - lastUpdate >= 250) {
+            status.textContent = `Loading ${component} · ${Math.round(loaded / 2 ** 20)} MiB`;
+            lastUpdate = atMs;
+          }
         }
       },
     });
@@ -93,7 +105,7 @@
         const generator = new Generator().manual_seed(seed);
         const startMs = elapsed();
         events.push({ atMs: startMs, call, phase: "start" });
-        await pipe({
+        const { images } = await pipe({
           ...options, generator,
           progress_callback(stage, step, total, detail) {
             events.push({ atMs: elapsed(), call, stage, step, total, ...detail });
@@ -101,11 +113,22 @@
         });
         const endMs = elapsed();
         callsMs.push(endMs - startMs);
+        const image = images[0];
+        if (image.width !== options.width || image.height !== options.height || !image.data.length) {
+          throw new Error("Unexpected output dimensions");
+        }
+        outputs.push(image.data);
         events.push({ atMs: endMs, call, phase: "end" });
       }
       const repeatMedianMs = callsMs.slice(1).sort((a, b) => a - b)[1];
       const peakBytes = Math.max(...events.map(e => e.gpuPeakBytes ?? e.residency?.peakBytes ?? 0));
-      return { model, mode, seed, options, loadMs, callsMs, repeatMedianMs, peakBytes, events };
+      const changedBytes = outputs.slice(1).map(pixels => {
+        if (pixels.length !== outputs[0].length) throw new Error("Inconsistent output size");
+        let count = 0;
+        for (let i = 0; i < pixels.length; i++) if (pixels[i] !== outputs[0][i]) count++;
+        return count;
+      });
+      return { model, mode, seed, options, loadMs, callsMs, repeatMedianMs, peakBytes, changedBytes, events };
     } finally {
       await pipe.dispose();
     }
@@ -123,6 +146,7 @@
         `Load + first image  ${(loadMs + callsMs[0]).toFixed(1)} ms`,
         `Repeat median       ${repeatMedianMs.toFixed(1)} ms`,
         `Tracked GPU peak    ${(result.peakBytes / 2 ** 20).toFixed(1)} MiB`,
+        `Changed bytes       ${result.changedBytes.join(", ")}`,
       ].join("\n");
       data.textContent = JSON.stringify(result, null, 2);
       status.textContent = `Done · ${mode}`;

@@ -96,6 +96,8 @@ npm run build
 
 `npm run build` type-checks the source and bundles it into `dist/index.js`.
 
+Run `npm test` for the CPU regression tests and public API type checks. These checks do not download weights.
+
 ### Benchmarking Bonsai
 
 Run `npm run benchmark` and open [the benchmark](http://127.0.0.1:8000/) in a
@@ -104,6 +106,10 @@ builds from local sources and uses one pipeline for four seeded calls.
 Compare load plus the first call and the median of the three repeats separately.
 For placement comparisons, warm the browser cache first and keep the tab visible.
 Record your commit, browser, GPU and cache conditions with the results.
+Each component's loaded event separates bytes reported by cache reads and
+other reads. These counts cover distinct requested weight ranges, excluding
+retries and metadata requests. The final pixel comparison runs outside the
+timed calls and reports how many bytes differ from the first image.
 
 The raw JSON includes wall times in milliseconds from the start of
 `from_pretrained`, after the availability check. Progress callbacks can overlap
