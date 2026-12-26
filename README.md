@@ -71,6 +71,14 @@ See [`SUPPORTED_MODELS`](src/loaders/registry.ts) for the full registry,
 including adapters and autoencoders, and the [API reference](index.d.ts)
 for options and return types.
 
+### DreamLite text to image
+
+Use `DiffusionPipeline` with [DreamLite Base](https://huggingface.co/carlofkl/DreamLite-base)
+for negative prompts. It defaults to 30 steps and `guidance_scale: 3.5`. A scale of
+1 skips the negative branch. [DreamLite Mobile](https://huggingface.co/carlofkl/DreamLite-mobile)
+is guidance-distilled and defaults to 4 steps. Both checkpoints are for
+non-commercial use and currently support text input only in this library.
+
 ## Running in the browser
 
 Serve your app over HTTPS or localhost in a browser with WebGPU enabled. The first
@@ -107,9 +115,10 @@ Compare load plus the first call and the median of the three repeats separately.
 For placement comparisons, warm the browser cache first and keep the tab visible.
 Record your commit, browser, GPU and cache conditions with the results.
 Each component's loaded event separates bytes reported by cache reads and
-other reads. These counts cover distinct requested weight ranges, excluding
-retries and metadata requests. The final pixel comparison runs outside the
-timed calls and reports how many bytes differ from the first image.
+other reads. These counts cover distinct byte ranges reported by the loader,
+including weight headers. Retries do not increase the count. The final pixel
+comparison runs outside the timed calls and reports how many bytes differ
+from the first image.
 
 The raw JSON includes wall times in milliseconds from the start of
 `from_pretrained`, after the availability check. Progress callbacks can overlap
