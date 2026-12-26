@@ -126,6 +126,10 @@ across stages. Use the one-based `denoise` events for completed steps.
 GPU peaks are cumulative high-water marks for allocations tracked by the runtime.
 Where supported, `longTasks` lists main-thread long tasks starting during the run.
 
+With a resident Qwen3 encoder, consecutive calls with identical token IDs and
+valid length reuse the previous graph output. Change the prompt between calls
+to include text encoding, or keep it fixed to measure repeated generation.
+
 Use **Profile denoising** on a device with `timestamp-query` for a separate
 diagnostic run. After one warmup, it times the GPU dispatches in a single
 Bonsai step and lists each kernel's share of their sum. The JSON includes

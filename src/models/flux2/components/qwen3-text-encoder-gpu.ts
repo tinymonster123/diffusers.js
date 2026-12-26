@@ -122,6 +122,23 @@ export interface Qwen3TextLayerWeights {
 // are the outputs of decoder layers 8, 17 and 26.
 const HIDDEN_LAYER_INDICES = [8, 17, 26] as const;
 
+interface TextSession {
+  seq: number;
+  graph: Awaited<ReturnType<typeof compileTextEncoder>>;
+  previous?: { ids: Uint32Array; validTokenCount: number };
+}
+
+// The graph retains its output until the next submission. The session owns
+// the token snapshot and the key limit, which controls the attention mask.
+export function encodeTextStack(session: TextSession, ids: Uint32Array, validTokenCount: number) {
+  const { graph, previous } = session;
+  if (previous?.validTokenCount !== validTokenCount || !ids.every((id, i) => id === previous.ids[i])) {
+    graph.run({ ids, keyLimit: Uint32Array.of(validTokenCount) });
+    session.previous = { ids, validTokenCount };
+  }
+  return graph.outputs.stack;
+}
+
 export class Qwen3TextEncoderGpu {
   readonly hiddenLayerIndices = HIDDEN_LAYER_INDICES;
   readonly config: Qwen3TextEncoderConfig;
@@ -131,7 +148,7 @@ export class Qwen3TextEncoderGpu {
   readonly #rt: Flux2Runtime;
   readonly #context: KernelContext;
   readonly #ops: Qwen3TextOps;
-  #session?: { seq: number; graph: Awaited<ReturnType<typeof compileTextEncoder>> };
+  #session?: TextSession;
   #submitted: Promise<void> = Promise.resolve();
 
   private constructor(rt: Flux2Runtime, context: KernelContext, ops: Qwen3TextOps, config: Qwen3TextEncoderConfig,
@@ -258,7 +275,8 @@ export class Qwen3TextEncoderGpu {
     if (!Number.isInteger(validTokenCount) || validTokenCount <= 0 || validTokenCount > inputIds.length) {
       throw new Error(`validTokenCount must be an integer in [1, ${inputIds.length}]`);
     }
-    const seq = inputIds.length;
+    const ids = inputIds.slice();
+    const seq = ids.length;
     const queued = this.#submitted.then(async () => {
       if (this.#context.destroyed) throw new Error("Qwen3TextEncoderGpu has been destroyed");
       if (this.#session?.seq !== seq) {
@@ -267,10 +285,8 @@ export class Qwen3TextEncoderGpu {
         const graph = await compileTextEncoder(this.#context, this, this.#ops, seq);
         this.#session = { seq, graph };
       }
-      const { graph } = this.#session;
-      graph.run({ ids: inputIds, keyLimit: Uint32Array.of(validTokenCount) });
+      const stack = encodeTextStack(this.#session, ids, validTokenCount);
       // The denoiser takes a caller-owned GPU tensor. Snapshot before another prompt reuses the stack.
-      const stack = graph.outputs.stack;
       const hiddenStackT = this.#rt.context.zeros({ dtype: stack.dtype, shape: stack.shape });
       try {
         const encoder = this.#context.device.createCommandEncoder();
